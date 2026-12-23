@@ -584,7 +584,92 @@ function escapeHtml(str) {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
 }
+/* ====== 預覽模式（只有網址帶 ?preview=通行碼 才會啟用；一般觀眾完全不受影響） ====== */
+(function setupPreviewMode() {
+  const previewToken = new URLSearchParams(location.search).get('preview');
+  if (!previewToken) return;
 
+  /* 樣式：頂端橫幅、預覽標籤、全頁提示 */
+  const style = document.createElement('style');
+  style.textContent = [
+    '.preview-banner{width:100%;box-sizing:border-box;background:#FFF3CD;color:#664D03;border-bottom:1px solid #FFE69C;text-align:center;font-size:13px;font-weight:600;line-height:1.5;padding:8px 12px;}',
+    '.preview-badge{position:absolute;top:6px;right:6px;font-size:11px;font-weight:700;line-height:1;color:#664D03;background:#FFF3CD;border:1px solid #FFE69C;border-radius:2px;padding:3px 6px;}',
+    '.show-card{position:relative;}',
+    '.preview-overlay{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2000;background:#fff;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-size:16px;line-height:1.8;color:#2c2c2c;}'
+  ].join('');
+  document.head.appendChild(style);
+
+  /* 頂端橫幅、分頁標題、禁止搜尋引擎收錄 */
+  const banner = document.createElement('div');
+  banner.className = 'preview-banner';
+  banner.textContent = '預覽模式｜以下為尚未發布內容的模擬畫面，僅供檢查，觀眾看不到';
+  document.body.insertBefore(banner, document.body.firstChild);
+  document.title = '【預覽】' + document.title;
+  const robots = document.createElement('meta');
+  robots.name = 'robots';
+  robots.content = 'noindex,nofollow';
+  document.head.appendChild(robots);
+
+  function showOverlay(message) {
+    if (document.querySelector('.preview-overlay')) return;
+    const box = document.createElement('div');
+    box.className = 'preview-overlay';
+    box.textContent = message;
+    document.body.appendChild(box);
+  }
+
+  /* 所有 API 呼叫自動帶上通行碼；通行碼失效或後端尚未更新時，整頁提示 */
+  const originalCallApi = callApi;
+  callApi = async function (params) {
+    const res = await originalCallApi(Object.assign({}, params, { preview: previewToken }));
+    if (res && res.previewError) {
+      showOverlay(res.message || '預覽連結已失效或逾時，請回到試算表重新按「預覽」。');
+    } else if (params && params.action === 'getShows' && res && res.success && !res.previewActive) {
+      showOverlay('後端尚未更新為支援預覽的版本。請確認 Apps Script 已用「部署 → 管理部署作業 → 新版本」重新部署。');
+    }
+    return res;
+  };
+
+  /* 節目卡片：含待發布場次的節目，右上角加「預覽」標籤 */
+  const originalRenderShows = renderShows;
+  renderShows = function () {
+    originalRenderShows();
+    document.querySelectorAll('#shows-content .show-card').forEach(function (card, i) {
+      const show = showsData[i];
+      if (show && show.sessions.some(function (s) { return s.preview; })) {
+        const badge = document.createElement('span');
+        badge.className = 'preview-badge';
+        badge.textContent = '預覽';
+        card.appendChild(badge);
+      }
+    });
+  };
+
+  /* 場次下拉選單：待發布場次後面註記 */
+  const originalSelectShow = selectShow;
+  selectShow = function (index) {
+    originalSelectShow(index);
+    const show = showsData[index];
+    const select = document.getElementById('session-select');
+    if (!show || !select) return;
+    show.sessions.forEach(function (s, i) {
+      if (!s.preview) return;
+      const option = select.querySelector('option[value="' + i + '"]');
+      if (option) option.textContent += '（預覽・尚未發布）';
+    });
+  };
+
+  /* 查詢頁的場次標籤：待發布場次註記「預覽」 */
+  const originalConfirmSession = confirmSession;
+  confirmSession = function () {
+    originalConfirmSession();
+    const select = document.getElementById('session-select');
+    const badge = document.getElementById('lookup-show-badge');
+    if (!select || select.value === '' || !selectedSession || !selectedSession.preview || !badge) return;
+    if (badge.textContent.indexOf('預覽') === -1) badge.textContent += '（預覽）';
+  };
+})();
+  
 setupSeatInputs();
 loadShows();
 </script>
