@@ -602,7 +602,7 @@ function escapeHtml(str) {
   /* 頂端橫幅、分頁標題、禁止搜尋引擎收錄 */
   const banner = document.createElement('div');
   banner.className = 'preview-banner';
-  banner.textContent = '預覽模式｜以下為尚未發布內容的模擬畫面，僅供檢查，觀眾看不到';
+  banner.textContent = '預覽模式｜以下為尚未發布內容的模擬畫面，僅供檢查。';
   document.body.insertBefore(banner, document.body.firstChild);
   document.title = '【預覽】' + document.title;
   const robots = document.createElement('meta');
